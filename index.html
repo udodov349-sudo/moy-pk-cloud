@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Мой ПК">
+<meta name="theme-color" content="#0c0f14">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' https://accounts.google.com https://apis.google.com; style-src 'unsafe-inline'; connect-src https://www.googleapis.com https://oauth2.googleapis.com; frame-src https://drive.google.com; img-src 'self' data: blob:; media-src blob:; base-uri 'none'; form-action 'none'">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<title>Мой ПК — облачная копия</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#0c0f14; --panel:#151a22; --panel2:#1c222d; --line:#262d3a;
+  --text:#e9ecf2; --muted:#8a93a6; --accent:#7cc4b8; --accent-ink:#0c1f1c; --danger:#e0746a;
+  --pdf:#e0746a; --doc:#6c9be8; --xls:#6cc48a; --img:#d9a85c; --dir:#9aa4b8;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:var(--bg);color:var(--text)}
+body{font-family:-apple-system,"SF Pro Text","Segoe UI",Roboto,Arial,sans-serif;display:flex;justify-content:center;align-items:center;-webkit-text-size-adjust:100%}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+.app{width:100%;height:100dvh;display:flex;flex-direction:column;background:var(--bg);overflow:hidden;padding-top:env(safe-area-inset-top)}
+@media (min-width:600px){
+  .app{width:430px;height:min(900px,calc(100dvh - 40px));border:1px solid var(--line);border-radius:28px;padding-top:0}
+}
+.screen{flex:1;min-height:0;display:none;flex-direction:column}
+.screen.on{display:flex}
+#offline{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));z-index:9;display:flex;justify-content:center;pointer-events:none}
+#offline span{background:#3a2422;border:1px solid var(--danger);color:#f2b8b2;font-size:14px;padding:10px 16px;border-radius:12px;max-width:90%}
+#offline[hidden]{display:none}
+.scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 16px calc(24px + env(safe-area-inset-bottom));scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+
+h1{font-size:30px;font-weight:700;letter-spacing:-.02em;overflow-wrap:anywhere}
+h2{font-size:13px;font-weight:600;color:var(--muted);margin:22px 4px 8px}
+.top{display:flex;align-items:center;justify-content:space-between;padding:18px 4px 14px}
+.pc{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);margin-top:4px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px #7cc4b822}
+.round{width:40px;height:40px;border-radius:50%;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center;flex:none}
+
+.search{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:0 14px;color:var(--muted);text-decoration:none}
+.search input{flex:1;min-width:0;background:none;border:0;padding:13px 0;font-size:16px;color:var(--text);outline:0}
+.search:focus-within{border-color:var(--accent)}
+.search input::placeholder{color:var(--muted)}
+.search span{padding:13px 0;font-size:16px}
+
+.list{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:12px 14px;width:100%;text-align:left;text-decoration:none;color:inherit}
+.row + .row{border-top:1px solid var(--line)}
+.row:active{background:var(--panel2)}
+.ico{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;font-size:11px;font-weight:700;flex:none}
+.t-pdf{background:#e0746a22;color:var(--pdf)} .t-doc,.t-html{background:#6c9be822;color:var(--doc)}
+.t-xls{background:#6cc48a22;color:var(--xls)} .t-img,.t-ppt{background:#d9a85c22;color:var(--img)}
+.t-dir,.t-other,.t-txt,.t-media{background:#9aa4b822;color:var(--dir)}
+.name{font-size:16px;line-height:1.25}
+.sub{font-size:13px;color:var(--muted);margin-top:2px}
+.grow{flex:1;min-width:0}
+.name,.sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chev{color:var(--muted);width:16px;height:16px}
+.empty{padding:20px 16px;color:var(--muted);font-size:15px;text-align:center}
+.empty button{margin-top:10px;color:var(--accent);font-size:15px;padding:6px 10px}
+
+.nav{display:flex;align-items:center;justify-content:space-between;padding:6px 8px 4px}
+.back{display:flex;align-items:center;gap:2px;color:var(--accent);font-size:17px;padding:8px 6px;max-width:62%}
+.back span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.back svg{width:22px;height:22px}
+.sort{display:flex;align-items:center;gap:6px;color:var(--accent);font-size:15px;padding:8px 6px}
+.sort svg{width:18px;height:18px}
+.crumb{padding:6px 4px 14px}
+.crumb p{font-size:13px;color:var(--muted);margin-top:4px;overflow-wrap:anywhere}
+
+.docbar{display:flex;align-items:center;gap:8px;padding:6px 8px 10px}
+.docbar .name{font-size:15px;font-weight:600;text-align:center;flex:1;padding:0 4px}
+.stage{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#07090c;padding:12px;scrollbar-width:none}
+.stage::-webkit-scrollbar{display:none}
+.stage img.single{display:block;max-width:100%;margin:0 auto;border-radius:4px}
+.stage.frame{padding:0;overflow:hidden;position:relative}
+.stage iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0;background:#f7f6f2;color-scheme:light}
+.note{color:var(--muted);text-align:center;padding:40px 20px;font-size:15px;line-height:1.45}
+.bar{flex:none;display:flex;align-items:center;gap:10px;padding:12px 16px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.pages{font-size:13px;color:var(--muted);flex:1}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;background:var(--panel2);color:var(--text);font-weight:600;font-size:16px;padding:12px 18px;border-radius:13px;text-decoration:none}
+.btn.primary{background:var(--accent);color:var(--accent-ink);width:100%}
+
+#login{justify-content:center;padding:24px}
+#login form{display:flex;flex-direction:column;gap:14px}
+#login h1{margin-bottom:2px}
+.err{color:var(--danger);font-size:14px;min-height:20px}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+  <section class="screen" id="login">
+    <form id="loginForm">
+      <h1>Мой ПК</h1>
+      <div class="sub">Облачная копия документов. Войдите через Google&nbsp;— файлы видны только владельцу.</div>
+      <div class="err" id="loginErr" role="alert"></div>
+      <button class="btn primary" type="submit" id="glogin">Войти через Google</button>
+    </form>
+  </section>
+
+  <section class="screen" id="home">
+    <div class="scroll">
+      <div class="top">
+        <div><h1>Мой ПК</h1><div class="pc"><span class="dot"></span>облачная копия</div></div>
+        <button class="round" id="logout" aria-label="Выйти"><svg viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/></svg></button>
+      </div>
+      <a class="search" href="#/search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Поиск по документам</span></a>
+      <h2>Документы</h2>
+      <div class="list" id="roots"></div>
+    </div>
+  </section>
+
+  <section class="screen" id="folder">
+    <div class="nav">
+      <button class="back" id="folderBack"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg><span></span></button>
+      <button class="sort" id="sortBtn" aria-label="Порядок файлов"><svg viewBox="0 0 24 24"><path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3"/></svg><span id="sortLabel"></span></button>
+    </div>
+    <div class="scroll">
+      <div class="crumb"><h1 id="folderTitle"></h1><p id="folderPath"></p></div>
+      <div class="list" id="folderList"></div>
+    </div>
+  </section>
+
+  <section class="screen" id="search">
+    <div class="nav">
+      <button class="back" id="searchBack"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg><span>Документы</span></button>
+    </div>
+    <div class="scroll">
+      <div class="crumb"><h1>Поиск</h1></div>
+      <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="q" type="search" placeholder="Название документа" autocomplete="off" autocapitalize="none" enterkeyhint="search" aria-label="Поиск по названию"></label>
+      <div class="list" id="found" style="margin-top:14px"></div>
+    </div>
+  </section>
+
+  <section class="screen" id="doc">
+    <div class="docbar">
+      <button class="round" id="docBack" aria-label="Назад"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+      <div class="name" id="docName"></div>
+      <span style="width:40px"></span>
+    </div>
+    <div class="stage" id="stage"></div>
+    <div class="bar"><span class="pages" id="pages"></span><a class="btn" id="dl"><svg viewBox="0 0 24 24"><path d="M12 4v12m0 0-4-4m4 4 4-4M5 20h14"/></svg>Скачать</a></div>
+  </section>
+
+</div>
+<div id="offline" hidden><span>Нет интернета. Облачная копия работает только онлайн — файлы лежат в Google Drive.</span></div>
+
+<script>
+/* ===== настройки: вписываются владельцем при развёртывании ===== */
+const GOOGLE_CLIENT_ID = '765324862216-o2qijpa6hud4fh5qj6afmaf2rqnb0s2j.apps.googleusercontent.com';
+const ALLOWED_EMAIL = 'udodov349@gmail.com';
+const ROOT_FOLDER_NAME = 'МойПК-Документы';
+const SCOPES = 'https://www.googleapis.com/auth/drive.readonly';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ENC = encodeURIComponent;
+
+/* ===== токен Google (живёт в sessionStorage, никуда не отправляется) ===== */
+function getToken() {
+  const t = sessionStorage.getItem('mypk_cloud_token');
+  const exp = +sessionStorage.getItem('mypk_cloud_exp') || 0;
+  return t && exp > Date.now() + 60000 ? t : null;
+}
+function saveToken(token, expiresIn) {
+  sessionStorage.setItem('mypk_cloud_token', token);
+  sessionStorage.setItem('mypk_cloud_exp', String(Date.now() + expiresIn * 1000));
+}
+function clearToken() {
+  sessionStorage.removeItem('mypk_cloud_token');
+  sessionStorage.removeItem('mypk_cloud_exp');
+}
+
+async function driveFetch(path) {
+  const token = getToken();
+  if (!token) { showLogin(); throw new Error('login'); }
+  const r = await fetch('https://www.googleapis.com/drive/v3/' + path, {
+    headers: {Authorization: 'Bearer ' + token}});
+  if (r.status === 401) { clearToken(); showLogin(); throw new Error('login'); }
+  if (!r.ok) {
+    let msg = 'Ошибка Google Drive: ' + r.status;
+    try { msg = (await r.json()).error.message || msg; } catch (e) {}
+    throw new Error(msg);
+  }
+  return r;
+}
+
+/* ===== вход через Google Identity Services ===== */
+let tokenClient = null;
+let refreshTimer = 0;
+function showLogin(msg) {
+  show('login');
+  if (msg) $('loginErr').textContent = msg;
+}
+function ensureTokenClient() {
+  if (tokenClient) return tokenClient;
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: GOOGLE_CLIENT_ID,
+    scope: SCOPES,
+    callback: async resp => {
+      if (resp.error) { showLogin('Google не пустил: ' + resp.error); return; }
+      saveToken(resp.access_token, +resp.expires_in || 3600);
+      scheduleRefresh();
+      try {
+        const about = await (await driveFetch('about?fields=user')).json();
+        if ((about.user.emailAddress || '').toLowerCase() !== ALLOWED_EMAIL.toLowerCase()) {
+          clearToken();
+          showLogin('Этот аккаунт не подключён. Войдите как ' + ALLOWED_EMAIL + '.');
+          return;
+        }
+      } catch (err) { clearToken(); showLogin('Не удалось проверить аккаунт: ' + err.message); return; }
+      if ($('login').classList.contains('on')) route();  // фоновое обновление токена экран не трогает
+    },
+  });
+  return tokenClient;
+}
+function scheduleRefresh() {
+  clearTimeout(refreshTimer);
+  const exp = +sessionStorage.getItem('mypk_cloud_exp') || 0;
+  const wait = exp - Date.now() - 5 * 60 * 1000;  // обновляем за 5 минут до истечения
+  if (wait <= 0) return;
+  refreshTimer = setTimeout(() => {
+    try { ensureTokenClient().requestAccessToken({prompt: ''}); }
+    catch (e) { clearToken(); showLogin('Сессия истекла. Войдите снова.'); }
+  }, wait);
+}
+$('loginForm').onsubmit = e => {
+  e.preventDefault();
+  $('loginErr').textContent = '';
+  if (!window.google || !google.accounts) {
+    $('loginErr').textContent = 'Скрипт Google ещё не загрузился. Проверьте интернет и повторите.';
+    return;
+  }
+  ensureTokenClient().requestAccessToken({prompt: ''});
+};
+$('logout').onclick = () => { clearToken(); clearTimeout(refreshTimer); showLogin(); };
+
+/* ===== форматирование ===== */
+function fmtSize(b) {
+  if (!b) return '';
+  if (b < 1024) return b + ' Б';
+  if (b < 1048576) return Math.round(b / 1024) + ' КБ';
+  if (b < 1073741824) return (b / 1048576).toFixed(1).replace('.', ',') + ' МБ';
+  return (b / 1073741824).toFixed(1).replace('.', ',') + ' ГБ';
+}
+function fmtDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso), now = new Date();
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 86400000);
+  if (diff === 0) return 'сегодня';
+  if (diff === 1) return 'вчера';
+  const o = {day:'numeric', month:'long'};
+  if (d.getFullYear() !== now.getFullYear()) o.year = 'numeric';
+  return d.toLocaleDateString('ru-RU', o);
+}
+function plural(n, a, b, c) {
+  const m = n % 100, k = n % 10;
+  if (m > 10 && m < 20) return c;
+  return k === 1 ? a : (k >= 2 && k <= 4) ? b : c;
+}
+const norm = s => String(s).toLowerCase().replace(/ё/g, 'е');
+function naturalCmp(a, b) {
+  const ka = norm(a).split(/(\d+)/), kb = norm(b).split(/(\d+)/);
+  for (let i = 0; i < Math.max(ka.length, kb.length); i++) {
+    if (ka[i] === undefined) return -1;
+    if (kb[i] === undefined) return 1;
+    if (ka[i] === kb[i]) continue;
+    const na = +ka[i], nb = +kb[i];
+    if (!isNaN(na) && !isNaN(nb) && ka[i] !== '' && kb[i] !== '') return na - nb;
+    return ka[i] < kb[i] ? -1 : 1;
+  }
+  return 0;
+}
+
+/* ===== типы файлов и строки списков ===== */
+const LABEL = {pdf:'PDF', doc:'DOC', xls:'XLS', ppt:'PPT', img:'IMG', txt:'TXT', html:'HTM', media:'▶', other:'···'};
+const FOLDER_SVG = '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+const CHEV = '<svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>';
+const KINDS = {
+  pdf: ['pdf'], doc: ['docx'], xls: ['xlsx', 'xlsm'], ppt: ['pptx'],
+  img: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'bmp'],
+  txt: ['txt', 'md', 'csv', 'log', 'json', 'xml', 'yaml', 'yml', 'ini', 'cfg', 'toml',
+        'py', 'js', 'ts', 'css', 'ps1', 'bat', 'cmd', 'sql', 'srt', 'tsv'],
+  html: ['html', 'htm'], media: ['mp4', 'mov', 'm4v', 'mp3', 'm4a', 'wav', 'aac'],
+};
+const EXT_TO_KIND = {};
+Object.entries(KINDS).forEach(([k, exts]) => exts.forEach(e => { EXT_TO_KIND[e] = k; }));
+const kindOf = name => EXT_TO_KIND[(name.match(/\.([^.]+)$/) || ['', ''])[1].toLowerCase()] || 'other';
+const isDir = f => f.mimeType === 'application/vnd.google-apps.folder';
+
+const metaCache = {};  // id -> {id, name, parent}
+function remember(f) { metaCache[f.id] = {id: f.id, name: f.name, parent: (f.parents || [])[0] || null}; }
+async function ensureMeta(id) {
+  if (!metaCache[id]) {
+    const f = await (await driveFetch(`files/${ENC(id)}?fields=id,name,parents,mimeType,size,modifiedTime`)).json();
+    remember(f);
+    metaCache[id].size = f.size;
+    metaCache[id].modifiedTime = f.modifiedTime;
+  }
+  return metaCache[id];
+}
+
+function rowHref(isDirFlag, id) { return (isDirFlag ? '#/dir/' : '#/file/') + ENC(id); }
+function rowHtml(f) {
+  const dir = isDir(f);
+  const type = dir ? 'dir' : kindOf(f.name);
+  const sub = dir ? 'папка' : [fmtSize(+f.size || 0), fmtDate(f.modifiedTime)].filter(Boolean).join(' · ');
+  return `<a class="row" href="${rowHref(dir, f.id)}"><span class="ico t-${type}">${dir ? FOLDER_SVG : LABEL[type]}</span>` +
+         `<span class="grow"><div class="name">${esc(f.name)}</div><div class="sub">${esc(sub)}</div></span>${CHEV}</a>`;
+}
+function failHtml(msg, retry) {
+  return `<div class="empty">${esc(msg)}${retry ? '<br><button data-retry>Повторить</button>' : ''}</div>`;
+}
+
+/* ===== Google Drive API ===== */
+async function getRootId() {
+  const saved = localStorage.getItem('mypk_cloud_root');
+  if (saved) return saved;
+  const q = `name='${ROOT_FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`;
+  const d = await (await driveFetch(`files?q=${ENC(q)}&fields=files(id,name)`)).json();
+  if (!d.files || !d.files.length) {
+    throw new Error(`Папка «${ROOT_FOLDER_NAME}» не найдена в Google Drive — запустите синхронизацию на ПК`);
+  }
+  localStorage.setItem('mypk_cloud_root', d.files[0].id);
+  return d.files[0].id;
+}
+
+async function listFolder(id) {
+  const q = `'${id}' in parents and trashed=false`;
+  const d = await (await driveFetch(`files?q=${ENC(q)}&fields=files(id,name,mimeType,size,modifiedTime,parents)&pageSize=1000&orderBy=${ENC('folder,name_natural')}`)).json();
+  const files = d.files || [];
+  files.forEach(remember);
+  return files;
+}
+
+async function searchFiles(q) {
+  const low = q.toLowerCase();
+  const variants = [low];
+  if (low.includes('е')) variants.push(low.replace(/е/g, 'ё'));
+  if (low.includes('ё')) variants.push(low.replace(/ё/g, 'е'));
+  const seen = new Map();
+  for (const v of [...new Set(variants)]) {
+    const safe = v.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const d = await (await driveFetch(`files?q=${ENC(`name contains '${safe}' and trashed=false`)}&fields=files(id,name,mimeType,size,modifiedTime,parents)&pageSize=1000&orderBy=${ENC('modifiedTime desc')}`)).json();
+    (d.files || []).forEach(f => { if (!seen.has(f.id)) { seen.set(f.id, f); remember(f); } });
+  }
+  const nq = norm(q);
+  const rootId = await getRootId();
+  const out = [];
+  for (const f of seen.values()) {
+    if (norm(f.name).includes(nq) && await underRoot(f, rootId)) out.push(f);
+  }
+  return out;
+}
+
+// Drive ищет по всему диску — оставляем только файлы внутри папки-зеркала.
+async function underRoot(f, rootId) {
+  let cur = f;
+  try {
+    for (let i = 0; i < 15; i++) {
+      const parent = (cur.parents || [])[0] || (metaCache[cur.id] || {}).parent;
+      if (!parent) return false;
+      if (parent === rootId) return true;
+      cur = await ensureMeta(parent);
+    }
+  } catch (e) { return false; }
+  return false;
+}
+
+async function fileUrl(id) {
+  const r = await driveFetch(`files/${ENC(id)}?alt=media`);
+  return URL.createObjectURL(await r.blob());
+}
+const previewUrl = id => `https://drive.google.com/file/d/${id}/preview`;
+
+/* ===== экраны ===== */
+const SCREENS = ['login','home','folder','search','doc'];
+function show(name) {
+  SCREENS.forEach(s => $(s).classList.toggle('on', s === name));
+}
+function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
+
+let navId = 0;
+let searchTimer;
+
+async function openHome(my) {
+  show('home');
+  try {
+    const rootId = await getRootId();
+    const files = await listFolder(rootId);
+    if (my !== navId) return;
+    $('roots').innerHTML = files.length ? files.map(rowHtml).join('')
+                                        : '<div class="empty">Пока пусто — дождитесь первой выгрузки с ПК</div>';
+  } catch (e) {
+    if (e.message !== 'login' && my === navId) {
+      $('roots').innerHTML = failHtml(e.message, true);
+      $('home').onclick = ev => { if (ev.target.closest('[data-retry]')) openHome(my); };
+    }
+  }
+}
+
+function sortMode() { return localStorage.getItem('sort') === 'date' ? 'date' : 'name'; }
+function crumbOf(id) {
+  const rootId = localStorage.getItem('mypk_cloud_root');
+  const parts = [];
+  let cur = metaCache[id];
+  while (cur && cur.parent && cur.parent !== rootId && metaCache[cur.parent] && parts.length < 10) {
+    cur = metaCache[cur.parent];
+    parts.unshift(cur.name);
+  }
+  return ['Документы', ...parts].join(' › ');
+}
+async function openDir(id, my) {
+  show('folder');
+  let meta, files;
+  try { [meta, files] = await Promise.all([ensureMeta(id), listFolder(id)]); }
+  catch (e) {
+    if (e.message === 'login' || my !== navId) return;
+    $('folderTitle').textContent = 'Папка';
+    $('folderPath').textContent = '';
+    $('folderList').innerHTML = failHtml(e.message, true);
+    $('folderList').onclick = ev => { if (ev.target.closest('[data-retry]')) openDir(id, my); };
+    return;
+  }
+  if (my !== navId) return;
+  const render = () => {
+    const items = files.slice();
+    if (sortMode() === 'date') {
+      items.sort((a, b) => (isDir(b) - isDir(a)) || String(b.modifiedTime).localeCompare(String(a.modifiedTime)));
+    } else {
+      items.sort((a, b) => (isDir(b) - isDir(a)) || naturalCmp(a.name, b.name));
+    }
+    $('sortLabel').textContent = sortMode() === 'date' ? 'По дате' : 'По имени';
+    $('folderList').innerHTML = items.length ? items.map(rowHtml).join('') : '<div class="empty">Папка пуста</div>';
+  };
+  $('sortBtn').onclick = () => { localStorage.setItem('sort', sortMode() === 'date' ? 'name' : 'date'); render(); };
+  $('folderTitle').textContent = meta.name;
+  $('folderPath').textContent = crumbOf(id) + ` · ${files.length} ${plural(files.length, 'элемент', 'элемента', 'элементов')}`;
+  const rootId = localStorage.getItem('mypk_cloud_root');
+  const upInside = meta.parent && meta.parent !== rootId && metaCache[meta.parent];
+  $('folderBack').querySelector('span').textContent = upInside ? metaCache[meta.parent].name : 'Документы';
+  $('folderBack').onclick = () => go(upInside ? '#/dir/' + ENC(meta.parent) : '#/');
+  render();
+}
+
+function openSearch(my) {
+  show('search');
+  $('searchBack').onclick = () => history.length > 1 ? history.back() : go('#/');
+  const q = $('q');
+  const run = async () => {
+    const term = q.value.trim();
+    if (!term) { $('found').innerHTML = ''; return; }
+    try {
+      const hits = await searchFiles(term);
+      if (q.value.trim() !== term || my !== navId) return;
+      $('found').innerHTML = hits.length ? hits.map(rowHtml).join('') : '<div class="empty">Ничего не найдено</div>';
+    } catch (e) { if (e.message !== 'login') $('found').innerHTML = failHtml(e.message, false); }
+  };
+  q.oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(run, 250); };
+  if (!q.value) q.focus(); else run();
+}
+
+async function openFile(id, my) {
+  show('doc');
+  const stage = $('stage');
+  stage.className = 'stage';
+  stage.innerHTML = '<div class="note">Открываю…</div>';
+  $('pages').textContent = '';
+  let meta;
+  try { meta = await ensureMeta(id); }
+  catch (e) { if (e.message !== 'login' && my === navId) stage.innerHTML = `<div class="note">${esc(e.message)}</div>`; return; }
+  if (my !== navId) return;
+  $('docName').textContent = meta.name;
+  $('docBack').onclick = () => history.length > 1 ? history.back() : go('#/');
+  $('dl').onclick = async ev => {
+    ev.preventDefault();
+    $('pages').textContent = 'Скачиваю…';
+    try {
+      const url = await fileUrl(id);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = meta.name;
+      a.click();
+      $('pages').textContent = fmtSize(+meta.size || 0);
+    } catch (e) { $('pages').textContent = e.message; }
+  };
+  const kind = kindOf(meta.name);
+  try {
+    if (kind === 'img') {
+      stage.innerHTML = `<img class="single" alt="${esc(meta.name)}" src="${await fileUrl(id)}">`;
+    } else if (kind === 'media') {
+      const tag = /\.(mp3|m4a|wav|aac)$/i.test(meta.name) ? 'audio' : 'video';
+      stage.innerHTML = `<${tag} controls playsinline preload="metadata" style="width:100%;border-radius:6px" src="${await fileUrl(id)}"></${tag}>`;
+    } else if (kind === 'txt') {
+      const r = await driveFetch(`files/${ENC(id)}?alt=media`);
+      const buf = (await r.arrayBuffer()).slice(0, 2000000);
+      let text;
+      try { text = new TextDecoder('utf-8', {fatal: true}).decode(buf); }
+      catch (e) { text = new TextDecoder('windows-1251').decode(buf); }
+      stage.innerHTML = `<pre style="white-space:pre-wrap;font:14px/1.5 ui-monospace,Consolas,monospace;color:#1b1d22;background:#f7f6f2;border-radius:6px;padding:16px;margin:0">${esc(text)}</pre>`;
+    } else if (['pdf', 'doc', 'xls', 'ppt', 'html'].includes(kind)) {
+      stage.className = 'stage frame';
+      stage.innerHTML = `<iframe title="${esc(meta.name)}" src="${previewUrl(id)}"></iframe>`;
+    } else {
+      stage.innerHTML = '<div class="note">Этот тип на телефоне не показывается. Его можно скачать.</div>';
+    }
+    $('pages').textContent = fmtSize(+meta.size || 0);
+  } catch (e) { if (e.message !== 'login') stage.innerHTML = `<div class="note">${esc(e.message)}</div>`; }
+}
+
+/* ===== переходы ===== */
+async function route() {
+  const my = ++navId;
+  if (!getToken()) { showLogin(); return; }
+  scheduleRefresh();
+  const raw = location.hash.slice(1) || '/';
+  let h;
+  try { h = decodeURIComponent(raw); } catch (e) { h = '/'; }
+  try {
+    if (h === '/') return await openHome(my);
+    if (h === '/search') return openSearch(my);
+    if (h.startsWith('/dir/')) return await openDir(h.slice(5), my);
+    if (h.startsWith('/file/')) return await openFile(h.slice(6), my);
+    go('#/');
+  } catch (e) {
+    if (e.message !== 'login' && $('doc').classList.contains('on') && my === navId) {
+      $('stage').innerHTML = `<div class="note">Не удалось открыть: ${esc(e.message)}</div>`;
+    }
+  }
+}
+window.addEventListener('hashchange', route);
+route();
+
+/* ===== офлайн: баннер вместо молчаливого чёрного экрана ===== */
+function syncOfflineBanner() { $('offline').hidden = navigator.onLine; }
+window.addEventListener('online', syncOfflineBanner);
+window.addEventListener('offline', syncOfflineBanner);
+syncOfflineBanner();
+
+/* ===== офлайн-оболочка (service worker) ===== */
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>

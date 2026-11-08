@@ -1,0 +1,10 @@
+{
+  "name": "Мой ПК — облачная копия",
+  "short_name": "Мой ПК",
+  "display": "standalone",
+  "lang": "ru",
+  "background_color": "#0c0f14",
+  "theme_color": "#0c0f14",
+  "start_url": ".",
+  "icons": [{"src": "icon.png", "sizes": "180x180", "type": "image/png"}]
+}
