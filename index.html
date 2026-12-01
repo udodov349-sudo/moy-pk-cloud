@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Мой ПК">
 <meta name="theme-color" content="#0c0f14">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' https://accounts.google.com https://apis.google.com; style-src 'unsafe-inline'; connect-src https://www.googleapis.com https://oauth2.googleapis.com; frame-src https://drive.google.com; img-src 'self' data: blob:; media-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' https://accounts.google.com https://apis.google.com; style-src 'unsafe-inline'; connect-src https://www.googleapis.com https://oauth2.googleapis.com; frame-src https://drive.google.com blob:; img-src 'self' data: blob:; media-src blob:; base-uri 'none'; form-action 'none'">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
 <link rel="manifest" href="manifest.json">
@@ -294,15 +294,50 @@ const FOLDER_SVG = '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8
 const CHEV = '<svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>';
 const KINDS = {
   pdf: ['pdf'], doc: ['docx'], xls: ['xlsx', 'xlsm'], ppt: ['pptx'],
-  img: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'bmp'],
+  img: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'bmp', 'svg', 'avif', 'ico', 'jfif'],
   txt: ['txt', 'md', 'csv', 'log', 'json', 'xml', 'yaml', 'yml', 'ini', 'cfg', 'toml',
-        'py', 'js', 'ts', 'css', 'ps1', 'bat', 'cmd', 'sql', 'srt', 'tsv'],
-  html: ['html', 'htm'], media: ['mp4', 'mov', 'm4v', 'mp3', 'm4a', 'wav', 'aac'],
+        'inf', 'reg', 'xsd', 'diff', 'sample', 'example', 'template', 'tpl',
+        'py', 'js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'css', 'ps1', 'bat', 'cmd', 'sh',
+        'sql', 'srt', 'vtt', 'tsv', 'cs', 'lock'],
+  html: ['html', 'htm', 'xhtml'],
+  media: ['mp4', 'mov', 'm4v', 'webm', '3gp', 'mp3', 'm4a', 'wav', 'aac', 'ogg', 'oga', 'opus', 'flac'],
 };
+const AUDIO_EXT = /\.(mp3|m4a|wav|aac|ogg|oga|opus|flac)$/i;
+// Drive показывает предпросмотр только для этих типов; html он не рисует вовсе.
+const DRIVE_PREVIEW = ['pdf', 'doc', 'xls', 'ppt'];
 const EXT_TO_KIND = {};
 Object.entries(KINDS).forEach(([k, exts]) => exts.forEach(e => { EXT_TO_KIND[e] = k; }));
 const kindOf = name => EXT_TO_KIND[(name.match(/\.([^.]+)$/) || ['', ''])[1].toLowerCase()] || 'other';
 const isDir = f => f.mimeType === 'application/vnd.google-apps.folder';
+
+/* ===== чтение содержимого: текст, неизвестные типы, html в песочнице ===== */
+const MAX_TEXT_BYTES = 2000000;
+function decodeBytes(buf) {
+  try { return new TextDecoder('utf-8', {fatal: true}).decode(buf); }
+  catch (e) { return new TextDecoder('windows-1251').decode(buf); }
+}
+// Бинарник выдаёт себя нулями и управляющими байтами; всё остальное пробуем показать текстом.
+function looksText(buf) {
+  const n = Math.min(buf.length, 4096);
+  if (!n) return true;
+  let bad = 0;
+  for (let i = 0; i < n; i++) {
+    const b = buf[i];
+    if (b === 0) return false;
+    if (b < 9 || (b > 13 && b < 32)) bad++;
+  }
+  return bad / n < 0.05;
+}
+function preBlock(text) {
+  return `<pre style="white-space:pre-wrap;font:14px/1.5 ui-monospace,Consolas,monospace;color:#1b1d22;background:#f7f6f2;border-radius:6px;padding:16px;margin:0">${esc(text)}</pre>`;
+}
+let docBlob = null;  // blob открытого файла: освобождаем перед следующим, иначе память копится
+function dropBlob() { if (docBlob) { URL.revokeObjectURL(docBlob); docBlob = null; } }
+async function readBytes(id, limit) {
+  const r = await driveFetch(`files/${ENC(id)}?alt=media`);
+  const buf = new Uint8Array(await r.arrayBuffer());
+  return limit ? buf.slice(0, limit) : buf;
+}
 
 const metaCache = {};  // id -> {id, name, parent}
 function remember(f) { metaCache[f.id] = {id: f.id, name: f.name, parent: (f.parents || [])[0] || null}; }
@@ -497,28 +532,43 @@ async function openFile(id, my) {
       a.href = url;
       a.download = meta.name;
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);  // ссылка живёт, пока идёт сохранение
       $('pages').textContent = fmtSize(+meta.size || 0);
     } catch (e) { $('pages').textContent = e.message; }
   };
   const kind = kindOf(meta.name);
+  dropBlob();
   try {
     if (kind === 'img') {
-      stage.innerHTML = `<img class="single" alt="${esc(meta.name)}" src="${await fileUrl(id)}">`;
+      docBlob = await fileUrl(id);
+      stage.innerHTML = `<img class="single" alt="${esc(meta.name)}" src="${docBlob}">`;
     } else if (kind === 'media') {
-      const tag = /\.(mp3|m4a|wav|aac)$/i.test(meta.name) ? 'audio' : 'video';
-      stage.innerHTML = `<${tag} controls playsinline preload="metadata" style="width:100%;border-radius:6px" src="${await fileUrl(id)}"></${tag}>`;
+      const tag = AUDIO_EXT.test(meta.name) ? 'audio' : 'video';
+      docBlob = await fileUrl(id);
+      stage.innerHTML = `<${tag} controls playsinline preload="metadata" style="width:100%;border-radius:6px" src="${docBlob}"></${tag}>`;
     } else if (kind === 'txt') {
-      const r = await driveFetch(`files/${ENC(id)}?alt=media`);
-      const buf = (await r.arrayBuffer()).slice(0, 2000000);
-      let text;
-      try { text = new TextDecoder('utf-8', {fatal: true}).decode(buf); }
-      catch (e) { text = new TextDecoder('windows-1251').decode(buf); }
-      stage.innerHTML = `<pre style="white-space:pre-wrap;font:14px/1.5 ui-monospace,Consolas,monospace;color:#1b1d22;background:#f7f6f2;border-radius:6px;padding:16px;margin:0">${esc(text)}</pre>`;
-    } else if (['pdf', 'doc', 'xls', 'ppt', 'html'].includes(kind)) {
+      const text = decodeBytes(await readBytes(id, MAX_TEXT_BYTES));
+      const cut = (+meta.size || 0) > MAX_TEXT_BYTES ? '<div class="note">Файл показан не полностью. Целиком — в скачанном.</div>' : '';
+      stage.innerHTML = cut + preBlock(text);
+    } else if (kind === 'html') {
+      // Drive не рисует html в предпросмотре (пустой экран), поэтому показываем сами:
+      // скрипты внутри работают, но страница в песочнице — без доступа к приложению и токену.
+      const html = decodeBytes(await readBytes(id));
+      docBlob = URL.createObjectURL(new Blob([html], {type: 'text/html;charset=utf-8'}));
+      stage.className = 'stage frame';
+      stage.innerHTML = `<iframe sandbox="allow-scripts" title="${esc(meta.name)}" src="${docBlob}"></iframe>`;
+    } else if (DRIVE_PREVIEW.includes(kind)) {
       stage.className = 'stage frame';
       stage.innerHTML = `<iframe title="${esc(meta.name)}" src="${previewUrl(id)}"></iframe>`;
     } else {
-      stage.innerHTML = '<div class="note">Этот тип на телефоне не показывается. Его можно скачать.</div>';
+      // Неизвестный тип: текст показываем, остальное честно предлагаем скачать.
+      const buf = await readBytes(id, MAX_TEXT_BYTES);
+      if (looksText(buf)) {
+        const cut = (+meta.size || 0) > buf.length ? '<div class="note">Файл показан не полностью. Целиком — в скачанном.</div>' : '';
+        stage.innerHTML = cut + preBlock(decodeBytes(buf));
+      } else {
+        stage.innerHTML = '<div class="note">Такой файл на телефоне не показывается. Нажмите «Скачать» — он откроется в подходящем приложении.</div>';
+      }
     }
     $('pages').textContent = fmtSize(+meta.size || 0);
   } catch (e) { if (e.message !== 'login') stage.innerHTML = `<div class="note">${esc(e.message)}</div>`; }
