@@ -1,7 +1,7 @@
 /* Офлайн-оболочка: без сети показываем кэшированную страницу с сообщением,
    а не чёрный экран. Данные (Google Drive API) в офлайне недоступны по сути. */
-const CACHE = 'mypk-cloud-v2';  // версия меняется вместе с правками index.html
-const SHELL = ['.', 'index.html', 'manifest.json', 'icon.png'];
+const CACHE = 'mypk-cloud-v4';  // версия меняется вместе с правками index.html
+const SHELL = ['.', 'index.html', 'manifest.json', 'icon.png', 'icon-120.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
