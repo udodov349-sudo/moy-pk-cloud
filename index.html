@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Мой ПК">
 <meta name="theme-color" content="#0c0f14">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' https://accounts.google.com https://apis.google.com; style-src 'unsafe-inline'; connect-src https://www.googleapis.com https://oauth2.googleapis.com; frame-src https://drive.google.com blob:; img-src 'self' data: blob:; media-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' https://accounts.google.com https://apis.google.com; style-src 'unsafe-inline'; connect-src https://www.googleapis.com https://oauth2.googleapis.com; frame-src blob:; img-src 'self' data: blob:; media-src blob:; base-uri 'none'; form-action 'none'">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
 <link rel="manifest" href="manifest.json">
@@ -321,8 +321,6 @@ const KINDS = {
   media: ['mp4', 'mov', 'm4v', 'webm', '3gp', 'mp3', 'm4a', 'wav', 'aac', 'ogg', 'oga', 'opus', 'flac'],
 };
 const AUDIO_EXT = /\.(mp3|m4a|wav|aac|ogg|oga|opus|flac)$/i;
-// Drive показывает предпросмотр только для этих типов; html он не рисует вовсе.
-const DRIVE_PREVIEW = ['pdf', 'doc', 'xls', 'ppt'];
 const EXT_TO_KIND = {};
 Object.entries(KINDS).forEach(([k, exts]) => exts.forEach(e => { EXT_TO_KIND[e] = k; }));
 const kindOf = name => EXT_TO_KIND[(name.match(/\.([^.]+)$/) || ['', ''])[1].toLowerCase()] || 'other';
@@ -440,7 +438,6 @@ async function fileUrl(id) {
   const r = await driveFetch(`files/${ENC(id)}?alt=media`);
   return URL.createObjectURL(await r.blob());
 }
-const previewUrl = id => `https://drive.google.com/file/d/${id}/preview`;
 
 /* ===== экраны ===== */
 const SCREENS = ['login','home','folder','search','doc'];
@@ -575,9 +572,20 @@ async function openFile(id, my) {
       docBlob = URL.createObjectURL(new Blob([html], {type: 'text/html;charset=utf-8'}));
       stage.className = 'stage frame';
       stage.innerHTML = `<iframe sandbox="allow-scripts" title="${esc(meta.name)}" src="${docBlob}"></iframe>`;
-    } else if (DRIVE_PREVIEW.includes(kind)) {
+    } else if (kind === 'pdf') {
+      // PDF показываем своими байтами: встроенный предпросмотр Drive на iPhone требует
+      // cookie Google и вместо файла рисует «Нет доступа к аккаунту Google».
+      docBlob = await fileUrl(id);
       stage.className = 'stage frame';
-      stage.innerHTML = `<iframe title="${esc(meta.name)}" src="${previewUrl(id)}"></iframe>`;
+      stage.innerHTML = `<iframe title="${esc(meta.name)}" src="${docBlob}"></iframe>`;
+    } else if (kind === 'doc' || kind === 'xls' || kind === 'ppt') {
+      // Word, Excel и PowerPoint браузер не рисует, а предпросмотр Google в iPhone
+      // закрыт (третьи cookie в Safari запрещены) — предлагаем скачать и открыть.
+      stage.innerHTML = '<div class="note">Телефон покажет этот файл из скачанного — '
+        + 'встроенный просмотр Word, Excel и PowerPoint Google закрывает на iPhone.</div>'
+        + '<div style="text-align:center;margin-top:14px">'
+        + '<button class="btn primary" id="dl2" type="button">Скачать файл</button></div>';
+      $('dl2').onclick = () => $('dl').click();
     } else {
       // Неизвестный тип: текст показываем, остальное честно предлагаем скачать.
       const buf = await readBytes(id, MAX_TEXT_BYTES);
