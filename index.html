@@ -185,6 +185,23 @@ function clearToken() {
   sessionStorage.removeItem('mypk_cloud_token');
   sessionStorage.removeItem('mypk_cloud_exp');
 }
+/* Приложение с домашнего экрана (standalone) не показывает всплывающие окна —
+   Google не может открыть вход, и кнопка «Войти» молча ничего не делает.
+   Для этого случая вход идёт редиректом: Google возвращает токен в адресе,
+   забираем его оттуда и сразу чистим адрес. */
+const IS_STANDALONE = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+  || window.navigator.standalone === true;
+function takeTokenFromHash() {
+  const raw = location.hash.slice(1);
+  if (raw.indexOf('access_token=') === -1) return false;
+  const p = new URLSearchParams(raw);
+  const t = p.get('access_token');
+  if (!t) return false;
+  saveToken(t, +p.get('expires_in') || 3600);
+  history.replaceState(null, '', location.pathname + location.search);
+  scheduleRefresh();
+  return true;
+}
 
 async function driveFetch(path) {
   const token = getToken();
@@ -212,6 +229,7 @@ function ensureTokenClient() {
   tokenClient = google.accounts.oauth2.initTokenClient({
     client_id: GOOGLE_CLIENT_ID,
     scope: SCOPES,
+    ux_mode: IS_STANDALONE ? 'redirect' : 'popup',
     callback: async resp => {
       if (resp.error) { showLogin('Google не пустил: ' + resp.error); return; }
       saveToken(resp.access_token, +resp.expires_in || 3600);
@@ -595,6 +613,7 @@ async function route() {
   }
 }
 window.addEventListener('hashchange', route);
+takeTokenFromHash();  // вход редиректом из PWA: токен пришёл в адресе
 route();
 
 /* ===== офлайн: баннер вместо молчаливого чёрного экрана ===== */
