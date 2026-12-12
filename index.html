@@ -170,6 +170,12 @@ const SCOPES = 'https://www.googleapis.com/auth/drive.readonly';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ENC = encodeURIComponent;
+/* Двойники офисных файлов: рядом с «Отчёт.docx» лежит «Отчёт.docx.html», собранный
+   на ПК (sync/twins.py). Телефон открывает двойника — Google в просмотре не участвует.
+   В списках двойники скрыты, иначе папка показывала бы каждый файл дважды. */
+const TWIN_RE = /\.(docx|xlsx|pptx)\.html$/i;
+const isTwin = name => TWIN_RE.test(name);
+const twinName = name => name + '.html';
 
 /* ===== токен Google (живёт в sessionStorage, никуда не отправляется) ===== */
 function getToken() {
@@ -367,6 +373,15 @@ async function ensureMeta(id) {
   return metaCache[id];
 }
 
+async function findTwin(meta) {
+  // Двойник лежит в той же папке: «Отчёт.docx» -> «Отчёт.docx.html».
+  if (!meta.parent) return null;
+  const safe = twinName(meta.name).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  const q = `name='${safe}' and '${meta.parent}' in parents and trashed=false`;
+  const d = await (await driveFetch(`files?q=${ENC(q)}&fields=files(id,name,size)&pageSize=5`)).json();
+  const hit = (d.files || []).find(f => isTwin(f.name));
+  return hit ? hit.id : null;
+}
 function rowHref(isDirFlag, id) { return (isDirFlag ? '#/dir/' : '#/file/') + ENC(id); }
 function rowHtml(f) {
   const dir = isDir(f);
@@ -395,7 +410,7 @@ async function getRootId() {
 async function listFolder(id) {
   const q = `'${id}' in parents and trashed=false`;
   const d = await (await driveFetch(`files?q=${ENC(q)}&fields=files(id,name,mimeType,size,modifiedTime,parents)&pageSize=1000&orderBy=${ENC('folder,name_natural')}`)).json();
-  const files = d.files || [];
+  const files = (d.files || []).filter(f => !isTwin(f.name));  // двойники — служебные
   files.forEach(remember);
   return files;
 }
@@ -415,6 +430,7 @@ async function searchFiles(q) {
   const rootId = await getRootId();
   const out = [];
   for (const f of seen.values()) {
+    if (isTwin(f.name)) continue;  // двойники — служебные, в поиске не нужны
     if (norm(f.name).includes(nq) && await underRoot(f, rootId)) out.push(f);
   }
   return out;
@@ -579,13 +595,21 @@ async function openFile(id, my) {
       stage.className = 'stage frame';
       stage.innerHTML = `<iframe title="${esc(meta.name)}" src="${docBlob}"></iframe>`;
     } else if (kind === 'doc' || kind === 'xls' || kind === 'ppt') {
-      // Word, Excel и PowerPoint браузер не рисует, а предпросмотр Google в iPhone
-      // закрыт (третьи cookie в Safari запрещены) — предлагаем скачать и открыть.
-      stage.innerHTML = '<div class="note">Телефон покажет этот файл из скачанного — '
-        + 'встроенный просмотр Word, Excel и PowerPoint Google закрывает на iPhone.</div>'
-        + '<div style="text-align:center;margin-top:14px">'
-        + '<button class="btn primary" id="dl2" type="button">Скачать файл</button></div>';
-      $('dl2').onclick = () => $('dl').click();
+      // Word, Excel и PowerPoint браузер не рисует, а встроенный предпросмотр Google
+      // на iPhone закрыт (третьи cookie) — открываем двойника, собранного на ПК.
+      const twin = await findTwin(meta);
+      if (twin) {
+        const html = decodeBytes(await readBytes(twin));
+        docBlob = URL.createObjectURL(new Blob([html], {type: 'text/html;charset=utf-8'}));
+        stage.className = 'stage frame';
+        stage.innerHTML = `<iframe sandbox="allow-scripts" title="${esc(meta.name)}" src="${docBlob}"></iframe>`;
+      } else {
+        stage.innerHTML = '<div class="note">Готового просмотра нет: ПК ещё не собрал двойника '
+          + 'этого файла. Нажмите «Скачать» — телефон откроет файл в своём приложении.</div>'
+          + '<div style="text-align:center;margin-top:14px">'
+          + '<button class="btn primary" id="dl2" type="button">Скачать файл</button></div>';
+        $('dl2').onclick = () => $('dl').click();
+      }
     } else {
       // Неизвестный тип: текст показываем, остальное честно предлагаем скачать.
       const buf = await readBytes(id, MAX_TEXT_BYTES);
